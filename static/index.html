@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>EV Charger Simulator</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #0f172a; color: #f1f5f9; text-align: center; }
+    h1 { color: #38bdf8; }
+    #bar { width: 60%; height: 25px; background: #334155; border-radius: 12px; margin: 20px auto; overflow: hidden; }
+    #fill { height: 100%; background: linear-gradient(90deg, #10b981, #22d3ee); width: 0%; transition: width 0.5s; }
+    #info { font-size: 1.1em; margin-top: 10px; }
+    .pill { display:inline-block; padding:4px 10px; border-radius: 999px; background:#1f2937; margin: 0 4px; }
+    .warn { background:#7f1d1d; }
+    .ok   { background:#064e3b; }
+    button { background: #38bdf8; color: #0f172a; border: none; border-radius: 6px; padding: 10px 20px; margin: 6px; cursor: pointer; }
+    button:hover { background: #22d3ee; }
+  </style>
+</head>
+<body>
+  <h1>🔋 EV Charger Simulation</h1>
+
+  <div id="bar"><div id="fill"></div></div>
+
+  <div id="info">
+    <span id="phase" class="pill">—</span>
+    <span id="status" class="pill">—</span>
+    <span id="eta" class="pill">ETA: —</span>
+    <span id="lock" class="pill">LOCK: —</span>
+  </div>
+
+  <p class="mono">Alarms: <span id="alarms">0x0</span></p>
+
+  <div>
+    <button onclick="send('/on')">🔌 ON</button>
+    <button onclick="send('/off')">⛔ OFF (lock)</button>
+    <button onclick="alarmOV()">⚠️ Overvoltage (bit 17)</button>
+    <button onclick="alarmClear()">🧹 Clear Alarm</button>
+  </div>
+
+  <script>
+    async function refresh() {
+      try {
+        const r = await fetch('/status');
+        const j = await r.json();
+        const pct = Math.max(0, Math.min(100, j.level || 0));
+        document.getElementById('fill').style.width = pct + '%';
+
+        document.getElementById('phase').textContent  = 'Phase: ' + j.phase;
+        document.getElementById('status').textContent = j.charging ? 'Charging' : 'Discharge';
+        document.getElementById('status').className = 'pill ' + (j.charging ? 'ok' : '');
+        document.getElementById('eta').textContent    = 'ETA: ' + (j.eta_seconds||0) + 's';
+        document.getElementById('lock').textContent   = 'LOCK: ' + (j.manual_lock ? 'ON' : 'OFF');
+        document.getElementById('lock').className     = 'pill ' + (j.manual_lock ? 'warn' : '');
+        document.getElementById('alarms').textContent = j.alarm_mask || '0x0';
+      } catch (e) {
+        document.getElementById('phase').textContent = 'Server unavailable';
+      }
+    }
+
+    async function send(path) {
+      await fetch(path, { method: 'POST' });
+      await refresh();
+    }
+
+    async function alarmOV() {
+      // Bit 17 (Overvoltage) = 1<<17 = 0x20000
+      await fetch('/alarm?mask=0x20000', { method: 'POST' });
+      await refresh();
+    }
+
+    async function alarmClear() {
+      await fetch('/alarm?mask=0x0', { method: 'POST' });
+      await refresh();
+    }
+
+    setInterval(refresh, 1000);
+    refresh();
+  </script>
+</body>
+</html>
